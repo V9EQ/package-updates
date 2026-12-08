@@ -9,14 +9,14 @@ import {closeStream, readText} from './streams.js';
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 
 // One scan owns all of its resources; cancellation never affects another scan.
-export class QueryScope {
-    constructor(label, seconds = 120) {
+class QueryScope {
+    constructor(label) {
         this._label = label;
         this.runner = new CommandRunner();
         this.cancellable = new Gio.Cancellable();
         this.session = null;
         this._timedOut = false;
-        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 120, () => {
             this._timer = 0;
             this._timedOut = true;
             this.destroy();
@@ -84,5 +84,43 @@ export class QueryScope {
         this.runner.destroy();
         this.session?.abort();
         this.session = null;
+    }
+}
+
+// Optional sources own independent queries so settings can cancel one source.
+export class QueryService {
+    constructor(label) {
+        this._label = label;
+        this._query = null;
+        this._destroyed = false;
+    }
+
+    async getUpdates(options = {}) {
+        if (this._destroyed || this._query)
+            throw new Error(`${this._label} service is stopped or already checking.`);
+        const query = new QueryScope(this._label);
+        this._query = query;
+        try {
+            const items = await this._getUpdates(query, options);
+            query.checkActive();
+            return items;
+        } catch (error) {
+            query.checkActive();
+            throw error;
+        } finally {
+            query.destroy();
+            if (this._query === query)
+                this._query = null;
+        }
+    }
+
+    cancel() {
+        this._query?.destroy();
+        this._query = null;
+    }
+
+    destroy() {
+        this._destroyed = true;
+        this.cancel();
     }
 }

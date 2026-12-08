@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import GLib from 'gi://GLib';
 
-import {Monitor} from './monitor.js';
-import {AurService} from './aur.js';
+import {PacmanMonitor} from './pacman-monitor.js';
 
 export class ArchBackend {
-    constructor(runner) {
+    constructor(runner, cacheDirectory = GLib.get_user_cache_dir()) {
         this._runner = runner;
-        this._cacheDatabase = GLib.build_filenamev([
-            GLib.get_user_cache_dir(), 'package-updates', 'checkupdates',
-        ]);
+        this._cacheDatabase = GLib.build_filenamev([cacheDirectory, 'package-updates', 'checkupdates']);
         this.updatesTitle = 'Pacman updates';
-        this.aur = new AurService();
     }
 
     async getUpdates({local = false} = {}) {
@@ -65,10 +61,6 @@ export class ArchBackend {
 
     async watchChanges(onChanged) {
         const [database, log] = await Promise.all([this._getPath('DBPath'), this._getPath('LogFile')]);
-        return new Monitor(database, log, onChanged);
-    }
-
-    destroy() {
-        this.aur.destroy();
+        return new PacmanMonitor(database, log, onChanged);
     }
 }

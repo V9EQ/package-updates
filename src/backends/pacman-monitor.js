@@ -2,13 +2,13 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {closeStream, readText} from '../../streams.js';
+import {closeStream, readText} from '../streams.js';
 
 const LOG_ATTRIBUTES = 'standard::type,standard::size,id::file';
 const MAX_LOG_BYTES = 1024 * 1024;
 const UPGRADE = /^\[[^\]\r\n]+\] \[ALPM\] upgraded \S+ \(\S+ -> \S+\)$/m;
 
-export class Monitor {
+export class PacmanMonitor {
     constructor(databasePath, logPath, onChanged) {
         this._onChanged = onChanged;
         this._dirty = false;

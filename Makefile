@@ -1,27 +1,33 @@
 UUID := package-updates@v9eq.github.io
-SCHEMA := org.gnome.shell.extensions.package-updates.gschema.xml
 STAGE := $(CURDIR)/.build/extension
+BUNDLE := dist/$(UUID).shell-extension.zip
 EXTRA_JS := $(filter-out extension.js prefs.js,$(notdir $(wildcard src/*.js)))
 
-.PHONY: all pack install clean
+.PHONY: all check test test-shell pack install clean
 
 all: pack
 
-pack:
+check:
+	@set -e; for file in src/*.js src/backends/*.js tests/*.js; do node --input-type=module --check < "$$file"; done
+	node -e 'if (require("./src/metadata.json").uuid !== "$(UUID)") process.exit(1)'
 	glib-compile-schemas --strict --dry-run schemas
+
+test: check
+	GIO_USE_VFS=local timeout -k 3s 30s gjs -m tests/packages.js
+
+test-shell: pack
+	sh tests/shell.sh "$(abspath $(BUNDLE))" "$(CURDIR)/tests/shell.js"
+
+pack: check
 	rm -rf "$(STAGE)"
-	mkdir -p "$(STAGE)/schemas" dist
-	cd src && find . -type f -name '*.js' -exec cp --parents '{}' "$(STAGE)" \;
-	cp src/metadata.json src/stylesheet.css LICENSE "$(STAGE)/"
-	cp -R icons "$(STAGE)/"
-	cp schemas/*.gschema.xml "$(STAGE)/schemas/"
+	mkdir -p "$(STAGE)" dist
+	cp -R src/. schemas LICENSE "$(STAGE)/"
 	gnome-extensions pack --force --out-dir=dist \
-		--schema=schemas/$(SCHEMA) \
 		$(addprefix --extra-source=,$(EXTRA_JS)) \
-		--extra-source=backends --extra-source=icons --extra-source=LICENSE "$(STAGE)"
+		--extra-source=backends --extra-source=LICENSE "$(STAGE)"
 
 install: pack
-	gnome-extensions install --force dist/$(UUID).shell-extension.zip
+	gnome-extensions install --force "$(BUNDLE)"
 	@echo 'Log out and back in, then run: gnome-extensions enable $(UUID)'
 
 clean:

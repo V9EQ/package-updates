@@ -9,9 +9,11 @@ import {detectSystem, hasFlatpak} from './platform.js';
 
 export default class PackageUpdatesPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
-        const supportsAur = detectSystem().backendId === 'arch';
-        const supportsFlatpak = hasFlatpak();
-        window.set_default_size(480, supportsAur || supportsFlatpak ? 400 : 320);
+        const sources = [
+            ['show-flatpak', 'Flatpak updates', hasFlatpak()],
+            ['show-aur', 'AUR updates', detectSystem().backendId === 'arch'],
+        ];
+        window.set_default_size(480, sources.some(([, , available]) => available) ? 400 : 320);
         const settings = this.getSettings();
         // Retain settings for the lifetime of the preferences window.
         window._settings = settings;
@@ -55,17 +57,12 @@ export default class PackageUpdatesPreferences extends ExtensionPreferences {
         polling.add(interval);
         settings.bind('refresh-interval', interval, 'value', Gio.SettingsBindFlags.DEFAULT);
 
-        if (supportsFlatpak) {
-            const flatpak = new Adw.SwitchRow({title: 'Flatpak updates'});
-            polling.add(flatpak);
-            settings.bind('show-flatpak', flatpak, 'active', Gio.SettingsBindFlags.DEFAULT);
-        }
-
-        if (supportsAur) {
-            const aur = new Adw.SwitchRow({title: 'AUR updates'});
-            polling.add(aur);
-            settings.bind('show-aur', aur, 'active', Gio.SettingsBindFlags.DEFAULT);
-
+        for (const [key, title, available] of sources) {
+            if (!available)
+                continue;
+            const row = new Adw.SwitchRow({title});
+            polling.add(row);
+            settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
         }
     }
 }

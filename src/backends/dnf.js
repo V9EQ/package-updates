@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import GLib from 'gi://GLib';
 
-import {Monitor} from '../../monitor.js';
+import {Monitor} from '../monitor.js';
 
-export class FedoraBackend {
+export class DnfBackend {
     constructor(runner) {
         this._runner = runner;
         this.updatesTitle = 'DNF updates';
@@ -51,6 +51,4 @@ export class FedoraBackend {
         return new Monitor(path, onChanged,
             name => name === 'rpmdb.sqlite' || name === 'rpmdb.sqlite-wal');
     }
-
-    destroy() {}
 }

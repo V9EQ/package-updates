@@ -1,54 +1,16 @@
 # Package Updates
 
-A GNOME Shell extension that shows package update counts for **Arch Linux, Ubuntu, Debian and Fedora**. The distribution and package manager are detected automatically.
-
-## Features
-
-- Update counts and package previews in the top bar.
-- Configurable check interval; 30 minutes by default.
-- Left, center or right panel placement.
-- Rechecks after package upgrades on Arch or installed-package database changes on APT/RPM.
-- Optional [Flatpak updates](src/backends/flatpak/README.md).
-- Optional Arch-only AUR update checks without helpers.
-- Last-known counts remain visible when a check fails.
-
-## Compatibility
-
-GNOME Shell **48–51** is required. Package backends target the following releases; see each module for its exact count and metadata-refresh semantics.
-
-| Distribution | Reference release | Backend | Documentation |
-| --- | --- | --- | --- |
-| Arch Linux | Rolling | pacman / checkupdates | [Arch module](src/backends/arch/README.md) |
-| Ubuntu | 26.10, 26.04 LTS | APT | [Ubuntu module](src/backends/ubuntu/README.md) |
-| Debian | 13 / trixie | APT | [Debian module](src/backends/debian/README.md) |
-| Fedora Workstation | 45 | DNF5 | [Fedora module](src/backends/fedora/README.md) |
-
-These targets are based on upstream documentation, not runtime verification on every distribution. Related distributions can use `ID_LIKE` fallback on a best-effort basis. Unsupported systems show **Unsupported system**, not a zero count. Native updates on Fedora Atomic/rpm-ostree/bootc deployments and Snap are outside the supported scope. Flatpak checks are independent of the native backend.
-
-**Metadata freshness differs:** Arch refreshes a separate database; APT reads existing indexes maintained by the OS or administrator; DNF5 follows its metadata-expiration policy. Changing the check interval does not refresh APT indexes.
+A GNOME Shell **48–51** extension that shows available package updates in the top bar on Arch Linux, Ubuntu, Debian, and Fedora Workstation.
 
 ## Installation
 
-Install the dependencies for your distribution:
+From a checkout, run `make install`. This requires GNU Make, Node.js, GNU coreutils, GJS, the GLib schema tools, `gnome-extensions`, and libsoup 3 with its introspection data. Install the package tools for your system:
 
-```sh
-# Arch Linux
-sudo pacman -S --needed pacman-contrib libsoup3 make
-
-# Ubuntu / Debian
-sudo apt install apt gir1.2-soup-3.0 libglib2.0-bin make
-
-# Fedora Workstation
-sudo dnf install dnf5 rpm libsoup3 glib2 make
-```
-
-GNU coreutils, GJS, GTK 4, libadwaita and the GNOME extension tools must also be available. They are normally present in a GNOME installation. Fedora requires a DNF5 version supporting `check-upgrade --json`; there is no DNF4 fallback.
-
-```sh
-git clone https://github.com/V9EQ/package-updates.git
-cd package-updates
-make install
-```
+| System | Package tools |
+| --- | --- |
+| Arch Linux | `pacman` and [`pacman-contrib`](https://man.archlinux.org/man/checkupdates.8.en) |
+| Ubuntu / Debian | [`apt`](https://manpages.debian.org/trixie/apt/apt-get.8.en.html) |
+| Fedora Workstation | `rpm` and [DNF5 with `check-upgrade --json`](https://dnf5.readthedocs.io/en/latest/commands/check-upgrade.8.html) |
 
 Log out and back in, then enable the extension:
 
@@ -56,68 +18,32 @@ Log out and back in, then enable the extension:
 gnome-extensions enable package-updates@v9eq.github.io
 ```
 
-## Configuration
+## Usage
 
-Select **Open preferences** from the menu, or run:
+Open the indicator to preview updates or select **Refresh now**. If a check fails, the last successful count is marked with `*`; `!` means a count is unavailable.
 
-```sh
-gnome-extensions prefs package-updates@v9eq.github.io
-```
+The extension checks for updates but never installs them. Arch refreshes a separate package database and reuses it for recounts after upgrades. DNF5 follows its cache policy. APT simulates an upgrade using existing indexes; changing the check interval does not refresh them. Snap and image-based system updates are not supported.
 
-- **Top bar position:** left, center or right.
-- **Check interval (minutes):** 1–1440; default 30.
-- **Flatpak updates:** shown when Flatpak is installed; disabled by default. Includes apps and runtimes in the main count, with separate menu details.
-- **AUR updates:** Arch-based systems only; disabled by default. Includes AUR in the update count. Sends installed foreign package names to aur.archlinux.org.
+## Settings
 
-System detection uses `ID`, then ordered `ID_LIKE` values from `os-release` through GLib. An installed package-manager executable alone does not select a backend. Settings changes take effect without restarting Shell.
+Choose **Open preferences** in the indicator menu.
 
-## Safety and resource use
+| Setting | Effect |
+| --- | --- |
+| **Top bar position** | Left, center, or right (default). |
+| **Check interval (minutes)** | 1–1440 minutes; 30 by default. |
+| **Flatpak updates** | Include [Flatpak](https://docs.flatpak.org/en/latest/flatpak-command-reference.html) apps and runtimes when installed, even without a native package backend. Off by default. |
+| **AUR updates** | On Arch-based systems, check published AUR versions without a helper. Off by default; sends installed foreign package names to the [AUR RPC API](https://wiki.archlinux.org/title/Aurweb_RPC_interface). |
 
-The extension does not install, remove or upgrade packages, run privileged commands, or alter repository, network or desktop configuration. APT checks are simulations and do not refresh system indexes. Arch and DNF5 may download repository metadata to user caches, never package archives.
+## Tests
 
-Commands run asynchronously with a 120-second limit and a 5-second termination grace period. Output is capped at 8 MiB per command and 4 MiB per AUR response. AUR sessions close after each scan; HTTP redirects are refused. Source checks do not overlap. Database notifications are coalesced; Arch waits for its transaction lock, while APT/RPM notifications can occur during a long transaction and schedule another read after later writes. Disabling removes timers and file monitors, cancels HTTP requests and terminates outstanding commands.
+Run `make test` for backend, subprocess, and database monitor checks, or `make test-shell` for an isolated Shell smoke test (requires `gnome-shell-test-tool` and `dbus-run-session`). The tests use fixtures and do not contact package repositories.
 
-## Build and repository layout
-
-```sh
-make pack
-```
-
-The bundle is `dist/package-updates@v9eq.github.io.shell-extension.zip`. Install it manually with:
-
-```sh
-gnome-extensions install --force dist/package-updates@v9eq.github.io.shell-extension.zip
-```
-
-```text
-src/             Runtime JavaScript, metadata and Shell stylesheet
-  backends/      Distribution adapters and their README files
-icons/           Symbolic SVGs and icon license
-schemas/         GSettings XML
-.build/          Generated runtime staging directory (ignored)
-dist/            Generated ZIP (ignored)
-docs/            Architecture and upstream references
-```
-
-The archive contains `extension.js`, `metadata.json`, `prefs.js`, `icons/` and `schemas/` at its root, as expected by GNOME. The extension installer compiles schemas automatically. Backend README files are not bundled. See [Architecture](docs/architecture.md) and [Contributing](CONTRIBUTING.md) for implementation details.
-
-## Troubleshooting and removal
-
-Include your distribution, GNOME Shell version, backend command output and relevant logs when filing an [issue](https://github.com/V9EQ/package-updates/issues):
-
-```sh
-journalctl -b _COMM=gnome-shell | grep 'Package Updates:'
-```
-
-Review logs before sharing them, especially when using private repositories. For APT, check that repository indexes have been refreshed normally; for Fedora, confirm DNF5 JSON support and repository availability.
-
-To remove:
+## Removal
 
 ```sh
 gnome-extensions disable package-updates@v9eq.github.io
 gnome-extensions uninstall package-updates@v9eq.github.io
 ```
 
-## License
-
-Code: [GPL-2.0-or-later](LICENSE). Icons: [Lucide](https://lucide.dev/), under the terms in [icons/LICENSE](icons/LICENSE).
+[GPL-2.0-or-later](LICENSE)

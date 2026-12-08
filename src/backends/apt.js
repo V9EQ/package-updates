@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import GLib from 'gi://GLib';
 
-import {Monitor} from '../../monitor.js';
+import {Monitor} from '../monitor.js';
 
 export class AptBackend {
     constructor(runner) {
@@ -52,6 +52,4 @@ export class AptBackend {
     async watchChanges(onChanged) {
         return new Monitor('/var/lib/dpkg', onChanged, name => name === 'status');
     }
-
-    destroy() {}
 }

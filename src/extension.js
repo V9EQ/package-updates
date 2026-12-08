@@ -5,10 +5,13 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {UpdatesIndicator} from './indicator.js';
-import {PackageService} from './services.js';
+import {PackageSources} from './packages.js';
 
+const OPTIONAL_SOURCES = {aur: 'AUR updates', flatpak: 'Flatpak updates'};
 const errorDetail = error => String(error?.message || error).slice(0, 512)
     .replace(/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ');
+const sourceState = (backend, title, error = null) =>
+    ({backend, title, error, items: null, updated: null, busy: false, pending: false});
 
 export default class PackageUpdatesExtension extends Extension {
     enable() {
@@ -22,101 +25,75 @@ export default class PackageUpdatesExtension extends Extension {
 
     _enable() {
         this._settings = this.getSettings();
-        this._service = new PackageService();
-        this._showAur = this._service.supportsAur && this._settings.get_boolean('show-aur');
-        this._showFlatpak = this._service.supportsFlatpak && this._settings.get_boolean('show-flatpak');
-        this._updates = {
-            items: null,
-            error: this._service.supported ? null : this._service.system.reason,
-            updated: null,
-            busy: false,
-        };
-        if (!this._service.supported)
-            console.warn(`${this.metadata.name}: ${this._updates.error}`);
-        this._aur = {items: null, error: null, updated: null, busy: false};
-        this._flatpak = {items: null, error: null, updated: null, busy: false};
-        this._pendingLocalRefresh = new Set();
+        this._packages = new PackageSources();
+        const {native, reason} = this._packages;
+        this._states = {updates: sourceState(native, native?.updatesTitle ?? 'Package updates', reason)};
+        if (reason)
+            console.warn(`${this.metadata.name}: ${reason}`);
         this._settingsSignals = [];
-        for (const [key, callback] of [
-            ['panel-position', () => this._placeIndicator()],
-            ['refresh-interval', () => this._startTimer()],
-            ['show-aur', () => this._onAurChanged()],
-            ['show-flatpak', () => this._onFlatpakChanged()],
-        ])
+        const connect = (key, callback) =>
             this._settingsSignals.push(this._settings.connect(`changed::${key}`, callback));
+        connect('panel-position', () => this._placeIndicator());
+        connect('refresh-interval', () => this._startTimer());
+        for (const key of Object.keys(OPTIONAL_SOURCES)) {
+            connect(`show-${key}`, () => this._onSourceChanged(key));
+            this._states[key] = this._optionalSource(key);
+        }
         this._placeIndicator();
         this._startTimer();
         this._watchPackageChanges();
         this._refresh();
     }
 
+    _optionalSource(key) {
+        const backend = this._packages[key];
+        return backend && this._settings.get_boolean(`show-${key}`)
+            ? sourceState(backend, OPTIONAL_SOURCES[key]) : null;
+    }
+
+    _onSourceChanged(key) {
+        const next = this._optionalSource(key);
+        if (Boolean(next) === Boolean(this._states[key]))
+            return;
+        this._states[key]?.backend.cancel();
+        this._states[key] = next;
+        this._placeIndicator();
+        this._refreshSource(key);
+    }
+
     async _watchPackageChanges() {
-        const service = this._service;
-        if (!service.supported)
+        const packages = this._packages;
+        if (!packages.native)
             return;
         try {
-            const monitor = await service.watchChanges(() => {
-                if (this._service !== service)
-                    return;
-                this._refreshSource('updates', true);
-                if (this._showAur)
+            const monitor = await packages.native.watchChanges(() => {
+                if (this._packages === packages) {
+                    this._refreshSource('updates', true);
                     this._refreshSource('aur', true);
+                }
             });
-            if (this._service !== service) {
+            if (this._packages === packages)
+                this._monitor = monitor;
+            else
                 monitor.destroy();
-                return;
-            }
-            this._monitor = monitor;
         } catch (error) {
-            if (this._service === service)
+            if (this._packages === packages)
                 console.warn(`${this.metadata.name}: database monitoring unavailable: ${errorDetail(error)}`);
         }
     }
 
-    _onAurChanged() {
-        const showAur = this._service.supportsAur && this._settings.get_boolean('show-aur');
-        if (showAur === this._showAur)
-            return;
-        this._showAur = showAur;
-        this._service.cancelAur();
-        this._pendingLocalRefresh.delete('aur');
-        // Invalidate late command/HTTP results from the previous setting.
-        this._aur = {items: null, error: null, updated: null, busy: false};
-        this._placeIndicator();
-        if (this._showAur)
-            this._refreshSource('aur');
-    }
-
-    _onFlatpakChanged() {
-        const showFlatpak = this._service.supportsFlatpak && this._settings.get_boolean('show-flatpak');
-        if (showFlatpak === this._showFlatpak)
-            return;
-        this._showFlatpak = showFlatpak;
-        this._service.cancelFlatpak();
-        this._flatpak = {items: null, error: null, updated: null, busy: false};
-        this._placeIndicator();
-        if (this._showFlatpak)
-            this._refreshSource('flatpak');
-    }
-
     _placeIndicator() {
         this._indicator?.destroy();
-        this._indicator = new UpdatesIndicator(this, () => this._refresh(), {
-            showAur: this._showAur,
-            showFlatpak: this._showFlatpak,
-            updatesTitle: this._service.updatesTitle,
-            supported: this._service.supported,
-        });
+        this._indicator = new UpdatesIndicator(this, () => this._refresh(),
+            Object.values(this._states).filter(Boolean));
         const position = this._settings.get_string('panel-position');
-        Main.panel.addToStatusArea(this.uuid, this._indicator,
-            position === 'right' ? 0 : -1, position);
-        this._render();
+        Main.panel.addToStatusArea(this.uuid, this._indicator, position === 'right' ? 0 : -1, position);
+        this._indicator.render();
     }
 
     _startTimer() {
         if (this._timer)
             GLib.Source.remove(this._timer);
-        this._timer = 0;
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,
             this._settings.get_int('refresh-interval') * 60, () => {
                 this._refresh();
@@ -124,75 +101,50 @@ export default class PackageUpdatesExtension extends Extension {
             });
     }
 
-    _render() {
-        this._indicator?.render({
-            updates: this._updates, aur: this._aur, flatpak: this._flatpak,
-        }, this._updates.busy || (this._showAur && this._aur.busy) ||
-            (this._showFlatpak && this._flatpak.busy));
-    }
-
     _refresh() {
-        if (!this._service)
-            return;
-        if (this._service.supported)
-            this._refreshSource('updates');
-        if (this._showFlatpak)
-            this._refreshSource('flatpak');
-        if (this._showAur)
-            this._refreshSource('aur');
+        for (const key of Object.keys(this._states ?? {}))
+            this._refreshSource(key);
     }
 
-    async _refreshSource(source, local = false) {
-        if (!this._service || (source === 'flatpak' ? !this._showFlatpak : !this._service.supported) ||
-            (source === 'aur' && !this._showAur))
+    async _refreshSource(key, local = false) {
+        const state = this._states?.[key];
+        if (!state?.backend)
             return;
-        const service = this._service;
-        const state = this[`_${source}`];
-        const isCurrent = () => this._service === service && state === this[`_${source}`];
         if (state.busy) {
-            // Database changes during a running query require another read so
-            // an older result cannot remain visible after packages change.
-            if (local)
-                this._pendingLocalRefresh.add(source);
+            // Read again after a database change instead of dropping the event.
+            state.pending ||= local;
             return;
         }
+        const isCurrent = () => this._states?.[key] === state;
         state.busy = true;
-        this._render();
+        this._indicator.render();
         try {
-            let items;
-            if (source === 'aur')
-                items = await service.getAurUpdates({local});
-            else if (source === 'flatpak')
-                items = await service.getFlatpakUpdates();
-            else
-                items = await (local ? service.getLocalUpdates() : service.getUpdates());
-            // Ignore results from a previous enable cycle or feature setting.
-            if (!isCurrent())
-                return;
-            state.items = items;
-            state.error = null;
-            state.updated = new Date();
+            const items = await state.backend.getUpdates({local});
+            if (isCurrent()) {
+                state.items = items;
+                state.error = null;
+                state.updated = new Date();
+            }
         } catch (error) {
             if (!isCurrent())
                 return;
-            // Keep technical details out of the menu. Log each distinct failure
-            // once per source until a successful check clears the error.
+            // Keep the last good count visible and log each distinct error once.
             const detail = errorDetail(error);
             if (state.error !== detail)
-                console.warn(`${this.metadata.name}: ${source} sync failed: ${detail}`);
-            // Keep the last successful result, clearly marked as stale.
+                console.warn(`${this.metadata.name}: ${key} sync failed: ${detail}`);
             state.error = detail;
         } finally {
             if (isCurrent()) {
                 state.busy = false;
-                this._render();
-                if (this._pendingLocalRefresh.delete(source))
-                    this._refreshSource(source, true);
+                this._indicator.render();
+                if (state.pending) {
+                    state.pending = false;
+                    this._refreshSource(key, true);
+                }
             }
         }
     }
 
-    // GNOME Shell 51 explicitly requires a synchronous disable().
     disable() {
         if (this._timer)
             GLib.Source.remove(this._timer);
@@ -200,19 +152,13 @@ export default class PackageUpdatesExtension extends Extension {
         for (const id of this._settingsSignals ?? [])
             this._settings.disconnect(id);
         this._settingsSignals = null;
+        this._states = null;
         this._monitor?.destroy();
         this._monitor = null;
-        const service = this._service;
-        this._service = null;
-        service?.destroy();
+        this._packages?.destroy();
+        this._packages = null;
         this._indicator?.destroy();
         this._indicator = null;
         this._settings = null;
-        this._updates = null;
-        this._aur = null;
-        this._flatpak = null;
-        this._showAur = false;
-        this._showFlatpak = false;
-        this._pendingLocalRefresh = null;
     }
 }

@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {QueryScope} from '../../query.js';
+import {QueryService} from '../query.js';
 
 const API_URL = 'https://aur.archlinux.org/rpc/v5/info';
 const MAX_URL_LENGTH = 4000;
 const MAX_BATCH_SIZE = 100;
 const validVersion = value => typeof value === 'string' && value.length <= 256 && /^[!-~]+$/.test(value);
 
-export class AurService {
+export class AurService extends QueryService {
     constructor() {
-        this._query = null;
-        this._destroyed = false;
+        super('AUR');
         // Includes null entries for names absent from AUR. Never persisted.
         this._versions = new Map();
     }
 
-    cancel() {
-        this._query?.destroy();
-        this._query = null;
-    }
-
     destroy() {
-        this._destroyed = true;
-        this.cancel();
+        super.destroy();
         this._versions.clear();
     }
 
@@ -61,24 +54,7 @@ export class AurService {
         return batches;
     }
 
-    async getPackages({local = false} = {}) {
-        if (this._destroyed || this._query)
-            throw new Error('AUR service is stopped or already checking.');
-        const query = new QueryScope('AUR');
-        this._query = query;
-        try {
-            return await this._getPackages(query, local);
-        } catch (error) {
-            query.checkActive();
-            throw error;
-        } finally {
-            query.destroy();
-            if (this._query === query)
-                this._query = null;
-        }
-    }
-
-    async _getPackages(query, local) {
+    async _getUpdates(query, {local = false}) {
         const {stdout, stderr, status} = await query.runner.run(['pacman', '-Qm']);
         query.checkActive();
         if (stderr.trim() || (status !== 0 && !(status === 1 && !stdout.trim())))

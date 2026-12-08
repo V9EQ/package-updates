@@ -1,3 +1,4 @@
 /dist/
 /.build/
 /schemas/gschemas.compiled
+/.openidea/

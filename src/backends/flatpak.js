@@ -1,42 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {QueryScope} from '../../query.js';
+import {QueryService} from '../query.js';
 
-const ENVIRONMENT = {FLATPAK_FANCY_OUTPUT: '0', G_MESSAGES_DEBUG: ''};
+const ENVIRONMENT = {FLATPAK_FANCY_OUTPUT: '0'};
 
-export class FlatpakService {
+export class FlatpakService extends QueryService {
     constructor() {
-        this._query = null;
-        this._destroyed = false;
+        super('Flatpak');
     }
 
-    cancel() {
-        this._query?.destroy();
-        this._query = null;
-    }
-
-    destroy() {
-        this._destroyed = true;
-        this.cancel();
-    }
-
-    async getPackages() {
-        if (this._destroyed || this._query)
-            throw new Error('Flatpak service is stopped or already checking.');
-        const query = new QueryScope('Flatpak');
-        this._query = query;
-        try {
-            return await this._getPackages(query);
-        } catch (error) {
-            query.checkActive();
-            throw error;
-        } finally {
-            query.destroy();
-            if (this._query === query)
-                this._query = null;
-        }
-    }
-
-    async _getPackages(query) {
+    async _getUpdates(query) {
         const run = async argv => {
             query.checkActive();
             const {stdout, stderr, status} = await query.runner.run(['flatpak', ...argv], ENVIRONMENT);
