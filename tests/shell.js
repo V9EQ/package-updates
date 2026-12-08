@@ -16,6 +16,8 @@ export async function run() {
     const settings = extension.getSettings();
     const native = count() === '0';
     const initial = indicator();
+    const icon = initial._count.get_parent().get_first_child().gicon.get_file();
+    assert(icon.get_basename() === 'updates-symbolic.svg' && icon.query_exists(null), 'Missing bundled icon');
     assert(!settings.get_boolean('show-flatpak') && !settings.get_boolean('show-aur'),
         'Optional sources must default to off');
     assert(menuLabels().includes('Open preferences'), 'Missing preferences action');

@@ -28,7 +28,7 @@ class UpdatesIndicator extends PanelMenu.Button {
 
         const box = new St.BoxLayout({orientation: Clutter.Orientation.HORIZONTAL});
         box.add_child(new St.Icon({
-            icon_name: 'software-update-available-symbolic',
+            gicon: Gio.icon_new_for_string(`${extension.path}/icons/updates-symbolic.svg`),
             style_class: 'system-status-icon',
         }));
         this._count = new St.Label({text: '…', y_align: Clutter.ActorAlign.CENTER});

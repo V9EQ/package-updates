@@ -21,10 +21,10 @@ test-shell: pack
 pack: check
 	rm -rf "$(STAGE)"
 	mkdir -p "$(STAGE)" dist
-	cp -R src/. schemas LICENSE "$(STAGE)/"
+	cp -R src/. icons schemas LICENSE "$(STAGE)/"
 	gnome-extensions pack --force --out-dir=dist \
 		$(addprefix --extra-source=,$(EXTRA_JS)) \
-		--extra-source=backends --extra-source=LICENSE "$(STAGE)"
+		--extra-source=backends --extra-source=icons --extra-source=LICENSE "$(STAGE)"
 
 install: pack
 	gnome-extensions install --force "$(BUNDLE)"
