@@ -11,40 +11,27 @@ ulimit -c 0
 
 # Do not query the host's package managers or contact repositories.
 mkdir -p "$runtime/bin" "$runtime/db/local"
-touch "$runtime/pacman.log" "$runtime/apt-index"
+touch "$runtime/pacman.log"
 cat > "$runtime/bin/package-tool" <<'EOF'
 #!/bin/sh
 case ${0##*/} in
-    checkupdates) exit 2 ;;
+    checkupdates)
+        if [ -f "$XDG_RUNTIME_DIR/checkupdates-fails" ]; then
+            echo 'fixture unavailable' >&2
+            exit 1
+        fi
+        exit 2 ;;
     pacman) exit 1 ;;
     pacman-conf)
         case $1 in
             DBPath) echo "$XDG_RUNTIME_DIR/db" ;;
             LogFile) echo "$XDG_RUNTIME_DIR/pacman.log" ;;
         esac ;;
-    apt-get)
-        case $1 in
-            indextargets) echo "$XDG_RUNTIME_DIR/apt-index" ;;
-            --simulate) echo '0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.' ;;
-            *) exit 1 ;;
-        esac ;;
-    dnf5) echo '{}' ;;
-    rpm) echo "$XDG_RUNTIME_DIR/db" ;;
-    flatpak)
-        if [ -f "$XDG_RUNTIME_DIR/flatpak-fails" ]; then
-            echo 'fixture unavailable' >&2
-            exit 1
-        fi
-        case $1 in
-            list) echo user ;;
-            --user) printf 'app/org.example.App/x86_64/stable\tflathub\n' ;;
-            *) exit 1 ;;
-        esac ;;
     *) exit 1 ;;
 esac
 EOF
 chmod +x "$runtime/bin/package-tool"
-for tool in checkupdates pacman pacman-conf apt-get dnf5 rpm flatpak; do
+for tool in checkupdates pacman pacman-conf; do
     ln -s package-tool "$runtime/bin/$tool"
 done
 export PATH="$runtime/bin:$PATH"

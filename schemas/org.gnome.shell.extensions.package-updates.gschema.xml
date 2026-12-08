@@ -11,15 +11,10 @@
       <summary>Top bar position</summary>
       <description>Place the indicator on the left, in the center or on the right of the top bar.</description>
     </key>
-    <key name="show-flatpak" type="b">
-      <default>false</default>
-      <summary>Flatpak updates</summary>
-      <description>Include Flatpak applications, runtimes and extensions in update checks when Flatpak is installed.</description>
-    </key>
     <key name="show-aur" type="b">
       <default>false</default>
       <summary>AUR updates</summary>
-      <description>Check published AUR versions of installed foreign packages on Arch-based systems. Sends package names to aur.archlinux.org. Does not track new VCS commits. Ignored on other distributions.</description>
+      <description>Check AUR updates for installed foreign packages. Sends package names to aur.archlinux.org.</description>
     </key>
     <key name="refresh-interval" type="i">
       <range min="1" max="1440"/>

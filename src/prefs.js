@@ -5,64 +5,47 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import {detectSystem, hasFlatpak} from './platform.js';
+import {isArch} from './pacman.js';
 
 export default class PackageUpdatesPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
-        const sources = [
-            ['show-flatpak', 'Flatpak updates', hasFlatpak()],
-            ['show-aur', 'AUR updates', detectSystem().backendId === 'arch'],
-        ];
-        window.set_default_size(480, sources.some(([, , available]) => available) ? 400 : 320);
         const settings = this.getSettings();
-        // Retain settings for the lifetime of the preferences window.
-        window._settings = settings;
-        const page = new Adw.PreferencesPage({title: 'General', icon_name: 'system-software-update-symbolic'});
+        const page = new Adw.PreferencesPage({title: 'General', icon_name: 'software-update-available-symbolic'});
+        const group = new Adw.PreferencesGroup({title: 'Package Updates'});
         window.add(page);
+        page.add(group);
 
-        const appearance = new Adw.PreferencesGroup({title: 'Appearance'});
-        page.add(appearance);
         const positions = ['left', 'center', 'right'];
         const position = new Adw.ComboRow({
             title: 'Top bar position',
             model: Gtk.StringList.new(['Left', 'Center', 'Right']),
-            selected: positions.indexOf(settings.get_string('panel-position')),
         });
-        appearance.add(position);
-        const selectedId = position.connect('notify::selected', () => {
+        group.add(position);
+        const syncPosition = () => {
+            position.selected = positions.indexOf(settings.get_string('panel-position'));
+        };
+        const settingsId = settings.connect('changed::panel-position', syncPosition);
+        syncPosition();
+        const rowId = position.connect('notify::selected', () => {
             settings.set_string('panel-position', positions[position.selected]);
         });
-        let positionId = settings.connect('changed::panel-position', () => {
-            position.selected = positions.indexOf(settings.get_string('panel-position'));
-        });
         window.connect('close-request', () => {
-            if (positionId) {
-                settings.disconnect(positionId);
-                position.disconnect(selectedId);
-                positionId = 0;
-            }
-            window._settings = null;
+            settings.disconnect(settingsId);
+            position.disconnect(rowId);
             return false;
         });
 
-        const polling = new Adw.PreferencesGroup({title: 'Updates'});
-        page.add(polling);
         const interval = new Adw.SpinRow({
             title: 'Check interval (minutes)',
-            adjustment: new Gtk.Adjustment({
-                lower: 1, upper: 1440, step_increment: 1, page_increment: 5,
-            }),
-            digits: 0,
+            adjustment: new Gtk.Adjustment({lower: 1, upper: 1440, step_increment: 1, page_increment: 5}),
         });
-        polling.add(interval);
+        group.add(interval);
         settings.bind('refresh-interval', interval, 'value', Gio.SettingsBindFlags.DEFAULT);
 
-        for (const [key, title, available] of sources) {
-            if (!available)
-                continue;
-            const row = new Adw.SwitchRow({title});
-            polling.add(row);
-            settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        if (isArch()) {
+            const aur = new Adw.SwitchRow({title: 'AUR updates'});
+            group.add(aur);
+            settings.bind('show-aur', aur, 'active', Gio.SettingsBindFlags.DEFAULT);
         }
     }
 }
