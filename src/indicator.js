@@ -57,6 +57,7 @@ class UpdatesIndicator extends PanelMenu.Button {
         const summary = textRow(state.title);
         const status = textRow('Not checked yet');
         const preview = new PopupMenu.PopupSubMenuMenuItem('Package details');
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addMenuItem(summary);
         this.menu.addMenuItem(status);
         this.menu.addMenuItem(preview);

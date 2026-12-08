@@ -2,6 +2,7 @@
 import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {PopupSeparatorMenuItem} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {assert, equal, waitFor} from './helpers.js';
 
@@ -20,6 +21,11 @@ export async function run() {
     assert(icon.get_basename() === 'updates-symbolic.svg' && icon.query_exists(null), 'Missing bundled icon');
     assert(!settings.get_boolean('show-aur'), 'AUR must default to off');
     assert(hasLabel('Open preferences'), 'Missing preferences action');
+    const isSeparator = item => item instanceof PopupSeparatorMenuItem;
+    const initialItems = menuItems();
+    equal(initialItems.filter(isSeparator).length, 2);
+    const pacmanIndex = initialItems.indexOf(initial._sections[0].summary);
+    assert(isSeparator(initialItems[pacmanIndex - 1]), 'Missing separator below the menu title');
 
     initial.menu.open();
     const themeColor = label => label.get_theme_node().get_foreground_color().to_string();
@@ -42,6 +48,10 @@ export async function run() {
     settings.set_boolean('show-aur', true);
     await waitFor(() => count() === '1', 'AUR contributes to the top bar');
     assert(hasLabel('AUR updates: 1'), 'Missing AUR summary');
+    const items = menuItems();
+    equal(items.filter(isSeparator).length, 3);
+    const aurIndex = items.findIndex(item => item.label?.text === 'AUR updates: 1');
+    assert(isSeparator(items[aurIndex - 1]), 'Missing separator between Pacman and AUR');
     const preview = indicator()._sections.at(-1).preview;
     const [aurRow] = preview.menu._getMenuItems();
     assert(preview.visible && aurRow.reactive, 'AUR package link should be clickable');
@@ -69,6 +79,7 @@ export async function run() {
     const oldRefresh = extension._refreshSource('aur');
     settings.set_boolean('show-aur', false);
     await waitFor(() => !hasLabel('AUR updates: 1'), 'hide AUR');
+    equal(menuItems().filter(isSeparator).length, 2);
     assert(cancellable.is_cancelled(), 'Turning off AUR did not cancel its scan');
     finish([{name: 'late', detail: 'late'}]);
     await oldRefresh;

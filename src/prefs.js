@@ -9,18 +9,21 @@ import {isArch} from './pacman.js';
 
 export default class PackageUpdatesPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
+        window.set_default_size(480, 360);
         const settings = this.getSettings();
         const page = new Adw.PreferencesPage({title: 'General', icon_name: 'software-update-available-symbolic'});
-        const group = new Adw.PreferencesGroup({title: 'Package Updates'});
+        const appearance = new Adw.PreferencesGroup({title: 'Appearance'});
+        const updates = new Adw.PreferencesGroup({title: 'Updates'});
         window.add(page);
-        page.add(group);
+        page.add(appearance);
+        page.add(updates);
 
         const positions = ['left', 'center', 'right'];
         const position = new Adw.ComboRow({
             title: 'Top bar position',
             model: Gtk.StringList.new(['Left', 'Center', 'Right']),
         });
-        group.add(position);
+        appearance.add(position);
         const syncPosition = () => {
             position.selected = positions.indexOf(settings.get_string('panel-position'));
         };
@@ -39,12 +42,12 @@ export default class PackageUpdatesPreferences extends ExtensionPreferences {
             title: 'Check interval (minutes)',
             adjustment: new Gtk.Adjustment({lower: 1, upper: 1440, step_increment: 1, page_increment: 5}),
         });
-        group.add(interval);
+        updates.add(interval);
         settings.bind('refresh-interval', interval, 'value', Gio.SettingsBindFlags.DEFAULT);
 
         if (isArch()) {
             const aur = new Adw.SwitchRow({title: 'AUR updates'});
-            group.add(aur);
+            updates.add(aur);
             settings.bind('show-aur', aur, 'active', Gio.SettingsBindFlags.DEFAULT);
         }
     }
