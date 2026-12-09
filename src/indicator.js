@@ -45,8 +45,11 @@ class UpdatesIndicator extends PanelMenu.Button {
         box.add_child(this._count);
         this.add_child(box);
 
-        this.menu.addMenuItem(textRow(this._name));
-        this._sections = states.map(state => this._addSection(state));
+        this._sections = states.map((state, index) => {
+            if (index > 0)
+                this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            return this._addSection(state);
+        });
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._refreshItem = this.menu.addAction('Refresh now', refresh, 'view-refresh-symbolic');
         this.menu.addAction('Open preferences', () => extension.openPreferences(),
@@ -57,7 +60,6 @@ class UpdatesIndicator extends PanelMenu.Button {
         const summary = textRow(state.title);
         const status = textRow('Not checked yet');
         const preview = new PopupMenu.PopupSubMenuMenuItem('Package details');
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addMenuItem(summary);
         this.menu.addMenuItem(status);
         this.menu.addMenuItem(preview);
